@@ -1,417 +1,161 @@
 # Blog API
 
+[Versão em português](./README.md)
+
 ![.NET](https://img.shields.io/badge/.NET-9.0-512BD4?logo=dotnet)
-![C#](https://img.shields.io/badge/C%23-13-239120?logo=csharp)
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-4169E1?logo=postgresql&logoColor=white)
 ![Redis](https://img.shields.io/badge/Redis-7-DC382D?logo=redis&logoColor=white)
-![Docker](https://img.shields.io/badge/Docker-Compose-2496ED?logo=docker&logoColor=white)
-![License](https://img.shields.io/badge/License-Educational-blue)
+![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black)
 
-**RESTful API for blog management built with .NET 9 and Clean Architecture**
+REST API for a blog, built with .NET 9 and Clean Architecture, plus a React front end that consumes it. It is a portfolio project.
 
-This is a complete API for managing a blog, including posts, categories, and users. The project was developed as part of my professional portfolio to demonstrate skills in .NET 9, Clean Architecture, design patterns, and development best practices.
+What you can do:
 
-The application implements advanced features such as distributed caching with Redis, intelligent rate limiting, JWT authentication with role-based authorization, domain validations using FluentValidation, and a comprehensive suite of unit tests. The entire infrastructure is containerized with Docker, allowing for fast and consistent deployment.
+- Register a user, log in and get a JWT.
+- Create, edit, list with pagination and delete posts. Only the author or an admin can change a post.
+- Organize posts into categories, which only an admin can create or delete.
 
-## Key Features
+![API documentation in the Scalar interface](https://github.com/user-attachments/assets/d000ecc9-3d66-4a2a-8b9d-d88e74000acf)
 
-- **Clean Architecture** with clear separation into 4 layers (Domain, Application, Infrastructure, API)
-- **JWT Authentication** with role-based authorization (Author, Admin)
-- **Full CRUD** for Posts and Categories with business validations
-- **Many-to-Many Relationship** between Posts and Categories
-- **Distributed Caching** with Redis using cache-aside pattern (GetOrSetAsync)
-- **Distributed Rate Limiting** by IP and authenticated user
-- **FluentValidation** for centralized domain validations
-- **Password Hashing** with BCrypt for security
-- **Pagination** of results with pagination metadata
-- **Global Exception Handling** following RFC 7807 (Problem Details)
-- **Entity Framework Core** with PostgreSQL and automatic migrations
-- **Repository Pattern** for data access abstraction
-- **Unit Tests** with xUnit, Moq, and FluentAssertions (17+ tests)
-- **OpenAPI/Swagger Documentation** with Scalar UI interface
-- **Docker Compose** with health checks for PostgreSQL, Redis, and API
-- **Graceful Degradation** - application works even if Redis is offline
+## Running the project
 
-## Technologies Used
+### 1. Generate the JWT key
 
-### Backend Framework
-- .NET 9.0
-- ASP.NET Core Web API
-- C# 13
+The key that signs the tokens is not in the repository. Generate your own in a `.env` file, which Git ignores:
 
-### Database & Caching
-- PostgreSQL 16 (Alpine)
-- Redis 7 (Alpine)
-- Entity Framework Core 9.0
-- StackExchange.Redis 2.8.16
+```bash
+git clone https://github.com/vittordeaguiar/blog-api.git
+cd blog-api
+echo "JWT_SECRET_KEY=$(openssl rand -base64 32)" > .env
+```
 
-### Security
-- JWT Bearer Authentication
-- BCrypt.Net-Next
-- Role-based Authorization
+On Windows, run these commands in Git Bash, which ships with `openssl`.
 
-### Libraries
-- AutoMapper 13.0 (object mapping)
-- FluentValidation 11.10 (domain validations)
-- xUnit 2.9 (testing framework)
-- Moq 4.20 (mocking)
-- FluentAssertions 6.12 (expressive assertions)
+### 2a. Everything in Docker
 
-### DevOps
-- Docker & Docker Compose
-- Multi-stage Dockerfile for image optimization
+```bash
+docker compose up -d
+```
 
-### Documentation
-- OpenAPI
-- Scalar UI
+This starts the API, PostgreSQL and Redis, and the migrations run on startup. The API is at `http://localhost:8080` and the interactive documentation at `http://localhost:8080/scalar/v1`.
+
+### 2b. API with the .NET 9 SDK
+
+Docker runs only the database and Redis, and the key goes to User Secrets, stored outside the project folder:
+
+```bash
+docker compose up -d postgres redis
+dotnet user-secrets set "JwtSettings:SecretKey" "$(openssl rand -base64 32)" --project src/BlogAPI.API
+dotnet run --project src/BlogAPI.API
+```
+
+This way the API starts without the Redis cache. To turn the cache on, set the environment variable `RedisSettings__Enabled=true` before `dotnet run`.
+
+### 3. Front end (optional)
+
+With the API running and Node.js 20.19+ or 22.12+:
+
+```bash
+cd web
+npm install
+npm run dev
+```
+
+It opens at `http://localhost:5173`, with login, post list, post detail and a Markdown editor. Users are registered through the API.
+
+## Tests
+
+```bash
+dotnet test
+```
+
+There are more than 80 unit tests with xUnit, Moq and FluentAssertions. They cover the domain entities, `PostService`, `AuthService`, the slug generator and password hashing. They need no database, no Redis and no JWT key.
 
 ## Architecture
 
-This project follows **Clean Architecture** principles, ensuring separation of concerns, testability, and maintainability. The dependency flow always goes from external layers to internal ones, with the Domain layer at the center having no external dependencies.
-
-```
-┌─────────────────────────────────────────────┐
-│           API Layer (Presentation)          │
-│  Controllers, Middleware, Configuration     │
-└────────────────┬────────────────────────────┘
-                 │ depends on
-                 ▼
-┌─────────────────────────────────────────────┐
-│        Application Layer (Use Cases)        │
-│     Services, DTOs, Mappings, Interfaces    │
-└────────────────┬────────────────────────────┘
-                 │ depends on
-                 ▼
-┌─────────────────────────────────────────────┐
-│           Domain Layer (Core)               │
-│   Entities, Validators, Domain Exceptions   │
-│        (No external dependencies)           │
-└─────────────────────────────────────────────┘
-                 ▲
-                 │ depends on
-┌────────────────┴────────────────────────────┐
-│       Infrastructure Layer (External)       │
-│  Repositories, DbContext, Redis, JWT, etc.  │
-└─────────────────────────────────────────────┘
+```mermaid
+flowchart TD
+    API[API<br/>controllers, rate limiting, error handling] --> Application
+    API --> Infrastructure
+    Infrastructure[Infrastructure<br/>EF Core, Redis, JWT, BCrypt] --> Application
+    Application[Application<br/>services, DTOs, mappings] --> Domain
+    Infrastructure --> Domain
+    Domain[Domain<br/>entities, validators, interfaces]
 ```
 
-### Layers
-
-**Domain Layer (Core)**
-Contains business entities (Post, Category, User), FluentValidation validators, and domain exceptions. This layer has no external dependencies and represents the pure business rules of the application.
-
-**Application Layer (Use Cases)**
-Implements use cases through services (PostService, CategoryService, AuthService). Includes DTOs for data transfer, AutoMapper profiles, and service interfaces. This layer orchestrates data flow between the external and internal layers.
-
-**Infrastructure Layer (External)**
-Implements technical details: repositories using Entity Framework Core, DbContext, external services (Redis cache, JWT token service, BCrypt password service), and dependency registration.
-
-**API Layer (Presentation)**
-Exposes the application via REST controllers, global error handling middleware, configurations (Program.cs), and presentation-specific services (rate limiters).
-
-## Project Structure
+Dependencies always point to the domain. The `Application` services only know interfaces, such as `IPostRepository` and `ICacheService`, and `Infrastructure` implements them. That is why the tests can replace the database with mocks, and the cache can be turned off without changing the services.
 
 ```
-blog-api/
-├── src/
-│   ├── BlogAPI.API/              # Presentation Layer
-│   │   ├── Controllers/          # API endpoints
-│   │   ├── Configuration/        # Settings, handlers
-│   │   └── Services/             # Rate limiters
-│   ├── BlogAPI.Application/      # Application Layer
-│   │   ├── DTOs/                 # Data transfer objects
-│   │   ├── Mappings/             # AutoMapper profiles
-│   │   ├── Services/             # Business logic services
-│   │   └── Common/               # Cache keys, shared
-│   ├── BlogAPI.Domain/           # Domain Layer
-│   │   ├── Entities/             # Post, Category, User
-│   │   ├── Validators/           # FluentValidation
-│   │   ├── Interfaces/           # Repository interfaces
-│   │   └── Exceptions/           # Domain exceptions
-│   └── BlogAPI.Infrastructure/   # Infrastructure Layer
-│       ├── Data/                 # DbContext, Configurations
-│       ├── Repositories/         # EF Core repositories
-│       └── Services/             # Redis, JWT, BCrypt
-├── tests/
-│   └── BlogAPI.UnitTests/        # Unit tests (xUnit)
-├── docker-compose.yml             # Container orchestration
-├── Dockerfile                     # Multi-stage build
+src/
+├── BlogAPI.API/             # controllers, Program.cs, rate limiting
+├── BlogAPI.Application/     # services, DTOs, AutoMapper profiles
+├── BlogAPI.Domain/          # entities, validators, interfaces
+└── BlogAPI.Infrastructure/  # EF Core, migrations, Redis, JWT, BCrypt
+tests/BlogAPI.UnitTests/
+web/                         # React 19, TypeScript, Vite, Tailwind
 ```
 
-## How to Run the Project
+### Decisions
 
-### Prerequisites
+- **Validation in the domain:** entities validate themselves when created and changed, using FluentValidation. An invalid entity does not reach the database, wherever it comes from.
+- **Cache-aside:** `GetOrSetAsync` looks in Redis and, on a miss, reads from the database and stores the result. Creating, editing or deleting a post clears the post cache, and the same goes for categories. Post lists last 5 minutes, a single post 10 and categories 60.
+- **Rate limiting by IP:** with Redis on, requests are kept in a Sorted Set with a 60-second sliding window, so several instances share the same count. Without Redis, the count stays in memory. The limit is 100 requests per minute, or 1000 in development, and above it the API answers 429.
+- **Optional Redis:** if Redis goes down, the API keeps answering from the database. Responses get slower, because each operation waits for the Redis timeout.
+- **JWT:** the token carries the user's id and role and lasts 8 hours, so the API keeps no session.
 
-- **Option 1 (Recommended)**: Docker and Docker Compose
-- **Option 2**: .NET 9.0 SDK + PostgreSQL 16 + Redis 7
+## Endpoints
 
-### Option 1: Docker Compose (Recommended)
+| Method | Route | Access |
+| --- | --- | --- |
+| POST | `/v1/auth/register` | public |
+| POST | `/v1/auth/login` | public |
+| GET | `/api/v1/posts?page=1&pageSize=10` | public |
+| GET | `/api/v1/posts/{slug}` | public |
+| POST | `/api/v1/posts` | authenticated |
+| PUT | `/api/v1/posts/{id}` | post author or admin |
+| DELETE | `/api/v1/posts/{id}` | post author or admin |
+| GET | `/v1/categories` | public |
+| POST | `/v1/categories` | admin |
+| DELETE | `/v1/categories/{id}` | admin |
 
-This is the fastest way to run the project. Docker Compose will spin up all necessary services (PostgreSQL, Redis, and the API) with a single command.
-
-```bash
-# Clone the repository
-git clone https://github.com/vittordeaguiar/blog-api.git
-cd blog-api
-
-# Start all containers (API + PostgreSQL + Redis)
-docker-compose up -d
-
-# The API will be available at:
-# - API: http://localhost:8080
-# - Scalar Documentation: http://localhost:8080/scalar/v1
-# - Swagger JSON: http://localhost:8080/swagger/v1/swagger.json
-
-# To view application logs
-docker-compose logs -f api
-
-# To stop all containers
-docker-compose down
-```
-
-### Option 2: Local Execution
-
-If you prefer to run locally without Docker, make sure you have PostgreSQL and Redis installed and running.
-
-```bash
-# Configure connection strings in appsettings.Development.json:
-# - PostgreSQL: localhost:5432
-# - Redis: localhost:6379
-
-# Restore dependencies
-dotnet restore
-
-# Run migrations (automatically creates the database)
-dotnet ef database update --project src/BlogAPI.Infrastructure --startup-project src/BlogAPI.API
-
-# Run the application
-dotnet run --project src/BlogAPI.API
-
-# Access http://localhost:8080
-```
-
-## API Endpoints
-
-The API is organized into three main groups of endpoints:
-
-### Authentication (`/v1/auth`)
-
-- `POST /v1/auth/register` - Register new user (role: Author or Admin)
-- `POST /v1/auth/login` - Login and obtain JWT token
-
-### Posts (`/api/v1/posts`)
-
-- `GET /api/v1/posts` - List paginated posts (public, 5-minute cache)
-- `GET /api/v1/posts/{slug}` - Get post by slug (public, 10-minute cache)
-- `POST /api/v1/posts` - Create new post (requires authentication)
-- `PUT /api/v1/posts/{id}` - Update post (owner or admin only)
-- `DELETE /api/v1/posts/{id}` - Delete post (owner or admin only)
-
-### Categories (`/v1/categories`)
-
-- `GET /v1/categories` - List all categories (public, 60-minute cache)
-- `POST /v1/categories` - Create category (admin only)
-- `DELETE /v1/categories/{id}` - Delete category (admin only)
-
-To explore all endpoints interactively, access the Scalar documentation at `/scalar/v1` after starting the application.
-
-## Authentication and Authorization
-
-The API uses JWT (JSON Web Tokens) for stateless authentication. Here is a complete flow of how to use it:
-
-### 1. Register a new user
+Example, from registration to the first post:
 
 ```bash
 curl -X POST http://localhost:8080/v1/auth/register \
   -H "Content-Type: application/json" \
-  -d '{
-    "name": "John Doe",
-    "email": "john@example.com",
-    "password": "SecurePassword123!",
-    "role": "Author"
-  }'
-```
+  -d '{"name": "Ana Souza", "email": "ana@example.com", "password": "TestPassword123", "role": "Author"}'
 
-### 2. Login and get the token
-
-```bash
 curl -X POST http://localhost:8080/v1/auth/login \
   -H "Content-Type: application/json" \
-  -d '{
-    "email": "john@example.com",
-    "password": "SecurePassword123!"
-  }'
-```
+  -d '{"email": "ana@example.com", "password": "TestPassword123"}'
 
-Response: `{"token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."}`
-
-### 3. Use the token in authenticated requests
-
-```bash
+# replace <token> with the value returned by the login
 curl -X POST http://localhost:8080/api/v1/posts \
-  -H "Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..." \
+  -H "Authorization: Bearer <token>" \
   -H "Content-Type: application/json" \
-  -d '{
-    "title": "My First Post",
-    "content": "Post content here...",
-    "categoryIds": ["category-uuid"]
-  }'
+  -d '{"title": "My first post", "content": "Post content goes here."}'
 ```
-
-### Available Roles
-
-- **Author**: Can create posts and edit/delete their own posts
-- **Admin**: Can manage categories and edit/delete any post
-
-## Cache and Performance
-
-### Caching Strategy with Redis
-
-The application implements distributed caching using Redis with different TTLs (Time To Live) based on data type:
-
-- **Categories**: 60 minutes - categories change rarely and have high reuse rate
-- **Posts (paginated list)**: 5 minutes - balances data freshness vs performance
-- **Posts (individual detail)**: 10 minutes - specific posts change less than lists
-
-The cache uses the **cache-aside pattern** via the `GetOrSetAsync` method, which checks the cache first and, in case of a miss, queries the database and stores the result automatically.
-
-**Automatic cache invalidation** occurs on all write operations (create, update, delete), ensuring cached data is always consistent with the database.
-
-### Distributed Rate Limiting
-
-Rate limiting is implemented using Redis Sorted Sets with the sliding window algorithm, allowing multiple API instances to share the same counters.
-
-**Configured Limits:**
-
-- **Per IP**: 1000 requests/minute (dev environment), 100 requests/minute (production)
-- **Per Authenticated User**: 2000 requests/minute (dev environment), 200 requests/minute (production)
-
-When a limit is exceeded, the API returns HTTP 429 (Too Many Requests) with the `Retry-After` header indicating when the client can try again.
-
-The implementation uses **graceful degradation**: if Redis is offline, requests are allowed (fail-open) to ensure the API continues to function.
-
-## Tests
-
-The project has a comprehensive suite of unit tests covering the Domain, Application, and Infrastructure layers.
-
-### Running Tests
-
-```bash
-# Run all tests
-dotnet test
-
-# Run with coverage details
-dotnet test /p:CollectCoverage=true
-```
-
-### Test Coverage
-
-**Domain Layer**
-Tests for domain entities, including post publish/unpublish behaviors and category management.
-
-**Application Layer**
-Over 17 tests in PostService covering:
-- Post creation (validations, valid/invalid author)
-- Paginated listing (valid/invalid parameters)
-- Search by ID and slug
-- Update with authorization check (owner/admin)
-- Deletion with authorization check
-- Post publish/unpublish
-- Linking posts with categories
-
-**Infrastructure Layer**
-Tests for BCryptPasswordService verifying password hashing and verification.
-
-### Test Frameworks
-
-- **xUnit**: Testing framework with support for theory and fixtures
-- **Moq**: Mocking dependencies (repositories, services) for isolated tests
-- **FluentAssertions**: Expressive and readable assertions that facilitate test understanding
 
 ## Configuration
 
-### Environment Variables (Docker Compose)
+| Environment variable | What it is for |
+| --- | --- |
+| `JwtSettings__SecretKey` | Key that signs the tokens. Required, at least 32 characters. |
+| `ConnectionStrings__DefaultConnection` | PostgreSQL connection. |
+| `RedisSettings__Enabled` | `true` turns the Redis cache on. |
+| `RedisSettings__ConnectionString` | Redis address. |
+| `RedisSettings__Password` | Redis password. |
 
-```yaml
-# PostgreSQL
-ConnectionStrings__DefaultConnection=Host=postgres;Port=5432;Database=blogapi_dev;Username=postgres;Password=postgres
+Without the JWT key, the API does not start and the error says what to configure. In Docker Compose, this variable gets `JWT_SECRET_KEY` from `.env`. The PostgreSQL and Redis passwords that appear in the repository are only for the local containers.
 
-# JWT
-JwtSettings__SecretKey=your-secret-key-here
+## Front end
 
-# Redis
-RedisSettings__ConnectionString=blogapi-redis:6379
-RedisSettings__Password=redis_dev_password
-RedisSettings__Enabled=true
+![Front end home page in the dark theme](https://github.com/user-attachments/assets/cfc30f6f-5797-4a8e-b4f8-00e94753c89c)
 
-# ASP.NET Core
-ASPNETCORE_ENVIRONMENT=Development
-ASPNETCORE_HTTP_PORTS=8080
-```
-
-### Configuration Files
-
-**appsettings.json**
-Configurations for production environment with secure default values.
-
-**appsettings.Development.json**
-Specific configurations for development:
-- CORS enabled for localhost (ports 3000, 3001, 4200, 5173, 8080)
-- Detailed Entity Framework Core logging
-- More permissive rate limits to facilitate testing
-- Connection settings for local environment
-
-## Project Progress
-
-This project is **90% complete**, with 9 out of 10 main issues finished:
-
-- Clean Architecture Structure
-- Entity Framework Core with PostgreSQL
-- Error handling middleware and Swagger/Scalar documentation
-- User domain with BCrypt encryption
-- JWT Authentication with roles
-- Categories and Posts CRUD
-- Business rules (publish/unpublish, many-to-many)
-- API Controllers
-- Comprehensive Unit Tests
-- Dockerization (finishing up)
-
-To track detailed progress, see [ROADMAP.md](./ROADMAP.md) and the [GitHub Project](https://github.com/vittordeaguiar/blog-api/projects).
-
-## Learnings and Technical Decisions
-
-### Clean Architecture
-
-I chose to implement Clean Architecture to ensure clear separation of concerns and facilitate testing. The Domain layer has no external dependencies, allowing business rules to be tested in complete isolation. This architecture also facilitated the substitution of implementations - for example, the NullCacheService serves as an automatic fallback when Redis is offline, without affecting any other part of the code.
-
-### Redis for Cache and Rate Limiting
-
-Implementing distributed caching with Redis was fundamental to allow horizontal scalability of the API. Multiple instances can share the same cache and rate limiting counters, something impossible with traditional in-memory cache. The decision to implement graceful degradation means the API continues to work even if Redis fails - it simply operates without cache until Redis returns.
-
-### FluentValidation in Domain Layer
-
-Centralizing business validations in entities ensures that rules are respected regardless of where the entity is instantiated. Validators are reusable, testable, and keep the code clean by separating validation logic from business logic.
-
-### Repository Pattern
-
-Abstracting data access through the Repository Pattern greatly facilitates testing (we can mock repositories) and gives us flexibility to change the ORM or add other data sources without affecting the upper layers of the application.
-
-### JWT Bearer Authentication
-
-I opted for JWT to implement stateless authentication, eliminating the need for server-side sessions. JWT tokens carry claims (user ID, role) and are validated on every request. This approach is ideal for RESTful APIs and distributed architectures, allowing any API instance to validate tokens without consulting a centralized session store.
-
-### Cache-Aside Pattern (GetOrSetAsync)
-
-The cache-aside pattern implemented via the `GetOrSetAsync` method significantly simplifies the code. Instead of repeating the "check cache, if not present query DB, store in cache" logic in every method, we encapsulate this in a single reusable method.
-
-### Distributed Rate Limiting
-
-I implemented rate limiting using Redis Sorted Sets with the sliding window algorithm. This approach ensures limits are respected accurately even with multiple API instances running simultaneously, which is critical for scalable production environments.
+![Post editor with categories and Markdown](https://github.com/user-attachments/assets/aa1802d5-cf94-41b5-b773-69117a0dcec8)
 
 ## Contact
 
-GitHub: [vittordeaguiar](https://github.com/vittordeaguiar)
+[github.com/vittordeaguiar](https://github.com/vittordeaguiar)
 
-## License
-
-This project was developed for educational purposes and as part of my professional portfolio. Feel free to explore the code and use it as a reference for your own projects.
+Built for study and as a portfolio project. Feel free to use the code as a reference.

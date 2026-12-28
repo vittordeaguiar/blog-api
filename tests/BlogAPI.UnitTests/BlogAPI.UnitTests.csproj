@@ -25,6 +25,7 @@
     <ProjectReference Include="..\..\src\BlogAPI.Domain\BlogAPI.Domain.csproj" />
     <ProjectReference Include="..\..\src\BlogAPI.Application\BlogAPI.Application.csproj" />
     <ProjectReference Include="..\..\src\BlogAPI.Infrastructure\BlogAPI.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\src\BlogAPI.API\BlogAPI.API.csproj" />
   </ItemGroup>
 
 </Project>

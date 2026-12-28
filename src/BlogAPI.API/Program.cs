@@ -81,7 +81,17 @@ builder.Services.AddOpenApi(options =>
 builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
 builder.Services.AddProblemDetails();
 
-var key = Encoding.ASCII.GetBytes(builder.Configuration["JwtSettings:SecretKey"]!);
+var secretKey = builder.Configuration["JwtSettings:SecretKey"];
+
+// HMAC-SHA256 needs a key of at least 256 bits (32 bytes)
+if (string.IsNullOrWhiteSpace(secretKey) || Encoding.ASCII.GetByteCount(secretKey) < 32)
+{
+    throw new InvalidOperationException(
+        "JwtSettings:SecretKey is missing or has fewer than 32 characters. " +
+        "Set it with 'dotnet user-secrets' or the JwtSettings__SecretKey environment variable (see README).");
+}
+
+var key = Encoding.ASCII.GetBytes(secretKey);
 
 builder.Services.AddAuthentication(options =>
     {

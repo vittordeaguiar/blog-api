@@ -47,7 +47,7 @@ services:
       - ASPNETCORE_ENVIRONMENT=Development
       - ASPNETCORE_HTTP_PORTS=8080
       - ConnectionStrings__DefaultConnection=Host=postgres;Port=5432;Database=blogapi_dev;Username=postgres;Password=postgres;Include Error Detail=true
-      - JwtSettings__SecretKey=28bd9e5dd279d321463cd85262ceedf4
+      - JwtSettings__SecretKey=${JWT_SECRET_KEY:?set it in the .env file, see .env.example}
       - RedisSettings__ConnectionString=blogapi-redis:6379
       - RedisSettings__Password=redis_dev_password
       - RedisSettings__Enabled=true

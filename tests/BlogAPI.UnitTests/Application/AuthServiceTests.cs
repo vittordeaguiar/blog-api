@@ -1,3 +1,4 @@
+using System.Text.Json;
 using BlogAPI.Application.DTOs;
 using BlogAPI.Application.Interfaces;
 using BlogAPI.Application.Services;
@@ -55,5 +56,31 @@ public class AuthServiceTests
         var act = async () => await _authService.LoginAsync(new LoginDto("email", "senha"));
 
         await act.Should().ThrowAsync<UnauthorizedAccessException>();
+    }
+
+    [Fact]
+    public async Task Login_Should_ThrowException_When_PasswordIsWrong()
+    {
+        var user = new User("Teste", "teste@email.com", "hash_banco", "Author");
+
+        _userRepositoryMock.Setup(r => r.GetByEmailAsync(user.Email)).ReturnsAsync(user);
+        _passwordServiceMock.Setup(p => p.Verify("senha_errada", user.PasswordHash)).Returns(false);
+
+        var act = async () => await _authService.LoginAsync(new LoginDto(user.Email, "senha_errada"));
+
+        await act.Should().ThrowAsync<UnauthorizedAccessException>();
+    }
+
+    [Fact]
+    public async Task Register_Should_CreateAuthor_When_RequestAsksForAdmin()
+    {
+        const string body = """{"name":"Teste","email":"teste@email.com","password":"senha123","role":"Admin"}""";
+        var dto = JsonSerializer.Deserialize<RegisterUserDto>(body, JsonSerializerOptions.Web)!;
+
+        _passwordServiceMock.Setup(p => p.Hash(dto.Password)).Returns("hash_banco");
+
+        await _authService.RegisterAsync(dto);
+
+        _userRepositoryMock.Verify(r => r.AddAsync(It.Is<User>(u => u.Role == "Author")), Times.Once);
     }
 }

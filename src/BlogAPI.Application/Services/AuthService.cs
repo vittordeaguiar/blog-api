@@ -33,7 +33,8 @@ public class AuthService(
 
         var passwordHash = passwordService.Hash(dto.Password);
 
-        var newUser = new User(dto.Name, dto.Email, passwordHash, dto.Role);
+        // Public sign-up always creates an Author. An Admin is promoted directly in the database (see README)
+        var newUser = new User(dto.Name, dto.Email, passwordHash, "Author");
 
         await userRepository.AddAsync(newUser);
     }

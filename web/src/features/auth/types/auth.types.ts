@@ -14,7 +14,6 @@ export interface RegisterRequest {
   name: string;
   email: string;
   password: string;
-  role: "Author" | "Admin";
 }
 
 export interface AuthResponse {

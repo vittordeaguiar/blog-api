@@ -49,7 +49,7 @@ dotnet user-secrets set "JwtSettings:SecretKey" "$(openssl rand -base64 32)" --p
 dotnet run --project src/BlogAPI.API
 ```
 
-This way the API starts without the Redis cache. To turn the cache on, set the environment variable `RedisSettings__Enabled=true` before `dotnet run`.
+To run without Redis, set the environment variable `RedisSettings__Enabled=false` before `dotnet run`.
 
 ### 3. Front end (optional)
 
@@ -69,7 +69,7 @@ It opens at `http://localhost:5173`, with login, post list, post detail and a Ma
 dotnet test
 ```
 
-There are more than 80 unit tests with xUnit, Moq and FluentAssertions. They cover the domain entities, `PostService`, `AuthService`, the slug generator and password hashing. They need no database, no Redis and no JWT key.
+There are more than 80 unit tests with xUnit, Moq and FluentAssertions. They cover the domain entities, the post, category and auth services, the slug generator, password hashing and error handling. They need no database, no Redis and no JWT key.
 
 ## Architecture
 
@@ -101,6 +101,7 @@ web/                         # React 19, TypeScript, Vite, Tailwind
 - **Cache-aside:** `GetOrSetAsync` looks in Redis and, on a miss, reads from the database and stores the result. Creating, editing or deleting a post clears the post cache, and the same goes for categories. Post lists last 5 minutes, a single post 10 and categories 60.
 - **Rate limiting by IP:** with Redis on, requests are kept in a Sorted Set with a 60-second sliding window, so several instances share the same count. Without Redis, the count stays in memory. The limit is 100 requests per minute, or 1000 in development, and above it the API answers 429.
 - **Optional Redis:** if Redis goes down, the API keeps answering from the database. Responses get slower, because each operation waits for the Redis timeout.
+- **Errors:** a global handler answers with Problem Details. A wrong password returns 401, invalid data returns 400, and only the unexpected returns 500, without exposing the internal detail.
 - **JWT:** the token carries the user's id and role and lasts 8 hours, so the API keeps no session.
 
 ## Endpoints
@@ -123,7 +124,7 @@ Example, from registration to the first post:
 ```bash
 curl -X POST http://localhost:8080/v1/auth/register \
   -H "Content-Type: application/json" \
-  -d '{"name": "Ana Souza", "email": "ana@example.com", "password": "TestPassword123", "role": "Author"}'
+  -d '{"name": "Ana Souza", "email": "ana@example.com", "password": "TestPassword123"}'
 
 curl -X POST http://localhost:8080/v1/auth/login \
   -H "Content-Type: application/json" \
@@ -136,13 +137,24 @@ curl -X POST http://localhost:8080/api/v1/posts \
   -d '{"title": "My first post", "content": "Post content goes here."}'
 ```
 
+### First admin
+
+Sign-up always creates an `Author`, even if the request asks for another role. To get an admin, register the user and change the role directly in the database, with the containers running:
+
+```bash
+docker compose exec postgres psql -U postgres -d blogapi_dev \
+  -c "UPDATE \"Users\" SET \"Role\" = 'Admin' WHERE \"Email\" = 'ana@example.com';"
+```
+
+Then log in again, because the role goes inside the token.
+
 ## Configuration
 
 | Environment variable | What it is for |
 | --- | --- |
 | `JwtSettings__SecretKey` | Key that signs the tokens. Required, at least 32 characters. |
 | `ConnectionStrings__DefaultConnection` | PostgreSQL connection. |
-| `RedisSettings__Enabled` | `true` turns the Redis cache on. |
+| `RedisSettings__Enabled` | `true` turns Redis on, `false` turns it off. |
 | `RedisSettings__ConnectionString` | Redis address. |
 | `RedisSettings__Password` | Redis password. |
 

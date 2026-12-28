@@ -6,7 +6,9 @@ using BlogAPI.Application.Services;
 using BlogAPI.Domain.Entities;
 using BlogAPI.Domain.Exceptions;
 using BlogAPI.Domain.Interfaces;
+using BlogAPI.Infrastructure.Services;
 using FluentAssertions;
+using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 
 namespace BlogAPI.UnitTests.Application;
@@ -16,7 +18,6 @@ public class PostServiceTests
     private readonly Mock<IPostRepository> _postRepositoryMock;
     private readonly Mock<IUserRepository> _userRepositoryMock;
     private readonly Mock<ICategoryRepository> _categoryRepositoryMock;
-    private readonly Mock<ICacheService> _cacheServiceMock;
     private readonly Mock<ISlugGenerator> _slugGeneratorMock;
     private readonly PostService _postService;
 
@@ -25,7 +26,6 @@ public class PostServiceTests
         _postRepositoryMock = new Mock<IPostRepository>();
         _userRepositoryMock = new Mock<IUserRepository>();
         _categoryRepositoryMock = new Mock<ICategoryRepository>();
-        _cacheServiceMock = new Mock<ICacheService>();
         _slugGeneratorMock = new Mock<ISlugGenerator>();
 
         var config = new MapperConfiguration(cfg => cfg.AddProfile<PostMappingProfile>());
@@ -35,7 +35,7 @@ public class PostServiceTests
             _postRepositoryMock.Object,
             _userRepositoryMock.Object,
             _categoryRepositoryMock.Object,
-            _cacheServiceMock.Object,
+            new NullCacheService(NullLogger<NullCacheService>.Instance), // no cache: always reads from the repository
             _slugGeneratorMock.Object,
             mapper
         );
@@ -385,7 +385,10 @@ public class PostServiceTests
     public async Task DeletePostAsync_WithValidId_DeletesPost()
     {
         var postId = Guid.NewGuid();
-        _postRepositoryMock.Setup(r => r.ExistsAsync(postId)).ReturnsAsync(true);
+        var post = CreateTestPost("Test Post", "Test content with enough characters", "test-post");
+        typeof(Post).GetProperty("Id")!.SetValue(post, postId);
+
+        _postRepositoryMock.Setup(r => r.GetByIdAsync(postId)).ReturnsAsync(post);
 
         await _postService.DeletePostAsync(postId);
 
@@ -396,7 +399,7 @@ public class PostServiceTests
     public async Task DeletePostAsync_WithNonExistentId_ThrowsException()
     {
         var postId = Guid.NewGuid();
-        _postRepositoryMock.Setup(r => r.ExistsAsync(postId)).ReturnsAsync(false);
+        _postRepositoryMock.Setup(r => r.GetByIdAsync(postId)).ReturnsAsync((Post?)null);
 
         var act = async () => await _postService.DeletePostAsync(postId);
 

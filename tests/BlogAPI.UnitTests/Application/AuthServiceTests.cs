@@ -43,7 +43,8 @@ public class AuthServiceTests
 
         var result = await _authService.LoginAsync(loginDto);
 
-        result.Should().Be(expectedToken);
+        result.Token.Should().Be(expectedToken);
+        result.Username.Should().Be("Teste");
     }
 
     [Fact]

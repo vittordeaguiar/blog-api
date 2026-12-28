@@ -64,7 +64,8 @@ public static class DependencyInjection
 
     private static void AddRedisServices(IServiceCollection services, IConfiguration configuration)
     {
-        var redisEnabled = configuration["RedisSettings:Enabled"] == "true";
+        // bool.TryParse ignores case: a JSON file delivers "True", an environment variable usually "true"
+        var redisEnabled = bool.TryParse(configuration["RedisSettings:Enabled"], out var enabled) && enabled;
 
         if (redisEnabled)
         {
@@ -81,7 +82,7 @@ public static class DependencyInjection
                 configOptions.ConnectTimeout = int.TryParse(configuration["RedisSettings:ConnectTimeout"], out var ct) ? ct : 5000;
                 configOptions.SyncTimeout = int.TryParse(configuration["RedisSettings:SyncTimeout"], out var st) ? st : 5000;
                 configOptions.ConnectRetry = int.TryParse(configuration["RedisSettings:ConnectRetry"], out var cr) ? cr : 3;
-                configOptions.AbortOnConnectFail = configuration["RedisSettings:AbortOnConnectFail"] == "true";
+                configOptions.AbortOnConnectFail = bool.TryParse(configuration["RedisSettings:AbortOnConnectFail"], out var abort) && abort;
 
                 var redis = ConnectionMultiplexer.Connect(configOptions);
 

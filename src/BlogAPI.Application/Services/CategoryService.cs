@@ -8,7 +8,12 @@ using BlogAPI.Domain.Interfaces;
 
 namespace BlogAPI.Application.Services;
 
-public class CategoryService(ICategoryRepository categoryRepository, ICacheService cacheService, IMapper mapper) : ICategoryService
+public class CategoryService(
+    ICategoryRepository categoryRepository,
+    ICacheService cacheService,
+    ISlugGenerator slugGenerator,
+    IMapper mapper)
+    : ICategoryService
 {
     public async Task<IEnumerable<CategoryResponseDto>> GetAllAsync()
     {
@@ -26,7 +31,10 @@ public class CategoryService(ICategoryRepository categoryRepository, ICacheServi
 
     public async Task<CategoryResponseDto> CreateCategoryAsync(CreateCategoryDto dto)
     {
-        var slug = dto.Name.ToLower().Replace(" ", "-");
+        var slug = slugGenerator.GenerateSlug(dto.Name);
+
+        var existingCategory = await categoryRepository.GetBySlugAsync(slug);
+        if (existingCategory != null) throw new DomainException($"Category with slug '{slug}' already exists");
 
         var category = new Category(dto.Name, slug, dto.Description);
         await categoryRepository.AddAsync(category);
